@@ -1,0 +1,8 @@
+,0
+mean_neutral_correct,3.00749063670412
+mean_neutral_incorrect,3.598360655737705
+mannwhitney_u,164525.0
+p_value,2.5403608769091065e-07
+cohens_d,0.5031731052450822
+diff_ci_low,0.3930184243420913
+diff_ci_high,0.788721613725079

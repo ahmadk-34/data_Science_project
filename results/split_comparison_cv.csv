@@ -49,31 +49,56 @@
 22,stratified,XGBoost,recall,0.9500527376440271,0.0038775006475108465
 23,stratified,XGBoost,f1,0.948924090382123,0.005383184524324244
 24,stratified,XGBoost,roc_auc,0.9928788690991166,0.0012354872497862877
-0,deduplicated,Logistic Regression,accuracy,0.9237275115288075,0.004524375562846908
-1,deduplicated,Logistic Regression,precision,0.9332136114908337,0.009512369190135187
-2,deduplicated,Logistic Regression,recall,0.9178933850986717,0.007615926816999167
-3,deduplicated,Logistic Regression,f1,0.9254334675375262,0.004649681651079782
-4,deduplicated,Logistic Regression,roc_auc,0.9774639629112689,0.0030884359743696055
-5,deduplicated,Decision Tree,accuracy,0.9306403595820443,0.0028307645823885926
-6,deduplicated,Decision Tree,precision,0.9343606278120135,0.014533778781991547
-7,deduplicated,Decision Tree,recall,0.9313232574506515,0.012170095496087639
-8,deduplicated,Decision Tree,f1,0.9326563608362728,0.0027827941952330154
-9,deduplicated,Decision Tree,roc_auc,0.9781902172768719,0.0033394057792225586
-10,deduplicated,Random Forest,accuracy,0.9554912147568736,0.006759045743017291
-11,deduplicated,Random Forest,precision,0.9634246958010477,0.0066248526603566865
-12,deduplicated,Random Forest,recall,0.9496766504034346,0.00881689136851629
-13,deduplicated,Random Forest,f1,0.9564880367931593,0.006981614949207857
-14,deduplicated,Random Forest,roc_auc,0.9928113120082454,0.0014989136690965698
-15,deduplicated,Gradient Boosting,accuracy,0.9593803047107583,0.007235321618080536
-16,deduplicated,Gradient Boosting,precision,0.9625952038527877,0.009119684653534047
-17,deduplicated,Gradient Boosting,recall,0.9585275386477929,0.011534154665883225
-18,deduplicated,Gradient Boosting,f1,0.9605001800172961,0.007305183015283597
-19,deduplicated,Gradient Boosting,roc_auc,0.9937560874880804,0.002196110667050248
-20,deduplicated,XGBoost,accuracy,0.9591619870410367,0.003571176384823252
-21,deduplicated,XGBoost,precision,0.9617774069383647,0.00472341865886188
-22,deduplicated,XGBoost,recall,0.9589855938276249,0.00924615755696891
-23,deduplicated,XGBoost,f1,0.9603375711579606,0.0036505329535911394
-24,deduplicated,XGBoost,roc_auc,0.9939351572922771,0.002118187848484794
+0,deduplicated_keep_first,Logistic Regression,accuracy,0.9237275115288075,0.004524375562846908
+1,deduplicated_keep_first,Logistic Regression,precision,0.9332136114908337,0.009512369190135187
+2,deduplicated_keep_first,Logistic Regression,recall,0.9178933850986717,0.007615926816999167
+3,deduplicated_keep_first,Logistic Regression,f1,0.9254334675375262,0.004649681651079782
+4,deduplicated_keep_first,Logistic Regression,roc_auc,0.9774639629112689,0.0030884359743696055
+5,deduplicated_keep_first,Decision Tree,accuracy,0.9306403595820443,0.0028307645823885926
+6,deduplicated_keep_first,Decision Tree,precision,0.9343606278120135,0.014533778781991547
+7,deduplicated_keep_first,Decision Tree,recall,0.9313232574506515,0.012170095496087639
+8,deduplicated_keep_first,Decision Tree,f1,0.9326563608362728,0.0027827941952330154
+9,deduplicated_keep_first,Decision Tree,roc_auc,0.9781902172768719,0.0033394057792225586
+10,deduplicated_keep_first,Random Forest,accuracy,0.9554912147568736,0.006759045743017291
+11,deduplicated_keep_first,Random Forest,precision,0.9634246958010477,0.0066248526603566865
+12,deduplicated_keep_first,Random Forest,recall,0.9496766504034346,0.00881689136851629
+13,deduplicated_keep_first,Random Forest,f1,0.9564880367931593,0.006981614949207857
+14,deduplicated_keep_first,Random Forest,roc_auc,0.9928113120082454,0.0014989136690965698
+15,deduplicated_keep_first,Gradient Boosting,accuracy,0.9593803047107583,0.007235321618080536
+16,deduplicated_keep_first,Gradient Boosting,precision,0.9625952038527877,0.009119684653534047
+17,deduplicated_keep_first,Gradient Boosting,recall,0.9585275386477929,0.011534154665883225
+18,deduplicated_keep_first,Gradient Boosting,f1,0.9605001800172961,0.007305183015283597
+19,deduplicated_keep_first,Gradient Boosting,roc_auc,0.9937560874880804,0.002196110667050248
+20,deduplicated_keep_first,XGBoost,accuracy,0.9591619870410367,0.003571176384823252
+21,deduplicated_keep_first,XGBoost,precision,0.9617774069383647,0.00472341865886188
+22,deduplicated_keep_first,XGBoost,recall,0.9589855938276249,0.00924615755696891
+23,deduplicated_keep_first,XGBoost,f1,0.9603375711579606,0.0036505329535911394
+24,deduplicated_keep_first,XGBoost,roc_auc,0.9939351572922771,0.002118187848484794
+0,deduplicated_drop_conflicts,Logistic Regression,accuracy,0.939705543021395,0.0035783647872458415
+1,deduplicated_drop_conflicts,Logistic Regression,precision,0.9312445233269129,0.009120971580146475
+2,deduplicated_drop_conflicts,Logistic Regression,recall,0.9334752823042194,0.0089985286977139
+3,deduplicated_drop_conflicts,Logistic Regression,f1,0.9322779168360729,0.0026625629198514553
+4,deduplicated_drop_conflicts,Logistic Regression,roc_auc,0.9845557359994836,0.001845497646936508
+5,deduplicated_drop_conflicts,Decision Tree,accuracy,0.9451974748014509,0.0018041266495039472
+6,deduplicated_drop_conflicts,Decision Tree,precision,0.9307361570590519,0.012191004669221956
+7,deduplicated_drop_conflicts,Decision Tree,recall,0.9475639888966303,0.016151652973246573
+8,deduplicated_drop_conflicts,Decision Tree,f1,0.9388624640207162,0.002194082650091113
+9,deduplicated_drop_conflicts,Decision Tree,roc_auc,0.9819692206743771,0.0043030813914868155
+10,deduplicated_drop_conflicts,Random Forest,accuracy,0.9648439952266828,0.00551834264200448
+11,deduplicated_drop_conflicts,Random Forest,precision,0.9648847198583835,0.012909372311919446
+12,deduplicated_drop_conflicts,Random Forest,recall,0.9558823772624729,0.00714730924807368
+13,deduplicated_drop_conflicts,Random Forest,f1,0.9602877175660153,0.006005007279097561
+14,deduplicated_drop_conflicts,Random Forest,roc_auc,0.9946873105175532,0.0008402437666852168
+15,deduplicated_drop_conflicts,Gradient Boosting,accuracy,0.9682239569207377,0.003493111636045184
+16,deduplicated_drop_conflicts,Gradient Boosting,precision,0.9688428902155444,0.011955081903017034
+17,deduplicated_drop_conflicts,Gradient Boosting,recall,0.9595160919559991,0.00760149627609647
+18,deduplicated_drop_conflicts,Gradient Boosting,f1,0.964069698335204,0.0038916151158485414
+19,deduplicated_drop_conflicts,Gradient Boosting,roc_auc,0.9960493096746248,0.00048187842062052656
+20,deduplicated_drop_conflicts,XGBoost,accuracy,0.9702040307350493,0.0036048497273054453
+21,deduplicated_drop_conflicts,XGBoost,precision,0.9681114255462052,0.007285846377113282
+22,deduplicated_drop_conflicts,XGBoost,recall,0.9647666886219117,0.005022206431990801
+23,deduplicated_drop_conflicts,XGBoost,f1,0.9664125296171324,0.004001911362259596
+24,deduplicated_drop_conflicts,XGBoost,roc_auc,0.9963101377285352,0.00041476026581292724
 0,group_aware,Logistic Regression,accuracy,0.9241849361509991,0.010499040979044113
 1,group_aware,Logistic Regression,precision,0.917434933143811,0.01583599376986937
 2,group_aware,Logistic Regression,recall,0.9146931484390185,0.00979672705803273

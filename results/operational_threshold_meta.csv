@@ -1,0 +1,6 @@
+,0
+validation_selected_threshold,0.05
+test_f1_bootstrap_mean,0.896251268043255
+test_f1_ci_low,0.8800667353480923
+test_f1_ci_high,0.9083230863354602
+assumption,TPR and FPR fixed when prevalence changes (Bayes projection)

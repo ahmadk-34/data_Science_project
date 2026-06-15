@@ -11,11 +11,17 @@ from scipy.stats import kendalltau, spearmanr
 from sklearn.feature_selection import mutual_info_classif
 
 from src.duplicates import conflicting_patterns_table, duplicate_summary
-from src.evaluation import error_profile
+from src.evaluation import (
+    error_profile,
+    error_profile_by_outcome,
+    neutral_feature_significance_test,
+)
 from src.experiments import (
+    conflict_resolution_comparison,
     encoding_ablation,
     operational_analysis,
     reproduce_source_xgboost,
+    repeated_group_aware_evaluation,
     run_split_comparison,
     scaling_ablation,
 )
@@ -167,6 +173,12 @@ def save_error_analysis(frame: pd.DataFrame) -> None:
     profile = error_profile(x_test, y_test.values, y_pred, y_proba)
     profile.to_csv(RESULTS_DIR / "error_profile.csv", index=False)
 
+    by_outcome = error_profile_by_outcome(x_test, y_test.values, y_pred, y_proba)
+    by_outcome.to_csv(RESULTS_DIR / "error_profile_by_outcome.csv", index=False)
+
+    sig = neutral_feature_significance_test(x_test, y_test.values, y_pred)
+    pd.Series(sig).to_csv(RESULTS_DIR / "neutral_feature_significance.csv")
+
     analysis = x_test.copy()
     analysis["true_label"] = y_test.values
     analysis["pred_label"] = y_pred
@@ -211,9 +223,17 @@ def main() -> None:
     encoding_ablation(frame).to_csv(RESULTS_DIR / "encoding_ablation.csv")
     scaling_ablation(frame).to_csv(RESULTS_DIR / "scaling_ablation.csv")
 
-    thresholds, prevalence = operational_analysis(frame)
-    thresholds.to_csv(RESULTS_DIR / "threshold_analysis.csv", index=False)
+    repeated_group_aware_evaluation(frame).to_csv(
+        RESULTS_DIR / "repeated_group_evaluation.csv", index=False
+    )
+    conflict_resolution_comparison(frame).to_csv(
+        RESULTS_DIR / "conflict_resolution_comparison.csv"
+    )
+
+    thresholds, prevalence, op_meta = operational_analysis(frame)
+    thresholds.to_csv(RESULTS_DIR / "threshold_analysis_test_descriptive.csv", index=False)
     prevalence.to_csv(RESULTS_DIR / "prevalence_precision.csv", index=False)
+    pd.Series(op_meta).to_csv(RESULTS_DIR / "operational_threshold_meta.csv")
 
     save_error_analysis(frame)
 
