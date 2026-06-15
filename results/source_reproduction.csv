@@ -1,0 +1,11 @@
+,0
+source_accuracy,0.973767526006332
+source_precision_legit_positive,0.9713584288052373
+source_recall_legit_positive,0.9809917355371901
+source_f1_legit_positive,0.9761513157894737
+source_roc_auc_hard_labels,0.9730133502860775
+corrected_phishing_precision,0.9767441860465116
+corrected_phishing_recall,0.965034965034965
+corrected_phishing_f1,0.9708542713567839
+corrected_phishing_roc_auc,0.9966624284806104
+corrected_phishing_pr_auc,0.9963582673336807

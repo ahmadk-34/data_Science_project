@@ -2,290 +2,229 @@
 
 **Course:** Data Science in Cyber — Dr. Uri Itai  
 **Student:** Ahmad Kaiss  
-**Date:** June 2026  
-**Submission deadline:** July 10, 2026
+**Date:** June 2026
 
 ---
 
 ## Executive Summary
 
-This project critically evaluates the GitHub tutorial project [TanayBhadula/phishing-website-detection](https://github.com/TanayBhadula/phishing-website-detection), which applies machine learning to the UCI Phishing Websites dataset. The tutorial claims **97.4% accuracy** using XGBoost on a static 80/20 train-test split.
+This project critically evaluates [TanayBhadula/phishing-website-detection](https://github.com/TanayBhadula/phishing-website-detection), which reports **97.4% XGBoost accuracy** on the [UCI Phishing Websites](https://archive.ics.uci.edu/dataset/327/phishing+websites) dataset.
 
-We reproduced the experimental setup using the same public dataset (11,055 websites, 30 features) and trained four classifiers: Logistic Regression, Decision Tree, Random Forest, and Gradient Boosting. Our best model (Gradient Boosting) achieved **96.7% accuracy**, **96.3% F1**, **95.9% recall**, and **0.995 ROC-AUC** on a held-out test set with stratified sampling and 5-fold cross-validation.
+We performed two experimental stages:
 
-The author's headline accuracy claim is **broadly supported**, but several methodological weaknesses limit confidence in real-world deployment:
+1. **Exact source reproduction** — unstratified 80/20 split (`random_state=12`), `XGBClassifier(learning_rate=0.4, max_depth=7)` → **97.38% accuracy**, confirming the README claim.
+2. **Corrected methodology** — phishing as positive class, probability-based ROC-AUC/PR-AUC, model-specific preprocessing, group-aware cross-validation, deduplicated splits, ablations, and threshold/prevalence analysis.
 
-1. **47.7% duplicate feature vectors** in the dataset are not addressed in the reference project.
-2. **No temporal validation** — phishing tactics evolve; a static 2014-era feature set may not generalize.
-3. **Accuracy alone** obscures the security trade-off between false negatives (missed attacks) and false positives (blocked legitimate sites).
-4. **High feature redundancy** (e.g., Favicon ↔ popUpWindow, Spearman ρ ≈ 0.94) is ignored.
+Key findings:
 
-**Recommendation:** Use similar feature-based models as a fast baseline layer, but not as a sole defense. Combine with URL reputation feeds, browser telemetry, and continuous retraining on fresh phishing campaigns.
+- The source’s accuracy claim is **supported**, but its precision/recall primarily measure **legitimate-site detection** because label `1` is the sklearn positive class.
+- The source computes ROC-AUC on **hard predictions**, which is methodologically incorrect.
+- **7,884 rows (71.3%)** belong to repeated feature patterns; **357 rows** sit in **64 conflicting patterns** with contradictory labels.
+- Under a **group-aware split**, XGBoost F1 drops from **0.968** (source random split) to **0.949**, quantifying duplicate leakage bias.
+- At **1% phishing prevalence**, adjusted precision falls to **~23%** despite high benchmark recall — a critical deployment insight.
+
+**Recommendation:** Use feature-based models as a fast screening layer only, with group-aware evaluation, recall-focused thresholds, and continuous retraining.
 
 ---
 
 ## 1. Summary of the Source
 
-### 1.1 Problem
+### Problem
+Automated classification of phishing vs. legitimate websites using 30 handcrafted URL/HTML features.
 
-Phishing websites impersonate trusted brands to steal credentials and financial data. Automated detection is critical because manual review cannot scale to billions of URLs.
-
-### 1.2 Why It Matters
-
-Phishing remains one of the most common initial access vectors (credential stuffing, MFA fatigue, business email compromise). A detector that misses attacks (false negative) directly exposes users; excessive false positives erode trust and increase SOC workload.
-
-### 1.3 Proposed Solution
-
-The selected source extracts **30 hand-crafted URL/HTML features** (SSL state, URL length, anchor behavior, domain age, etc.) and trains supervised classifiers to label a site as phishing or legitimate.
-
-### 1.4 Dataset
-
+### Dataset
 | Property | Value |
 |----------|-------|
-| Source | [UCI Phishing Websites](https://archive.ics.uci.edu/dataset/327/phishing+websites) |
-| Original paper | Abdelhamid, Ayesh & Thabtah (2014), *Expert Systems with Applications* |
 | Instances | 11,055 |
-| Features | 30 ordinal attributes coded {-1, 0, 1} |
-| Target | -1 = phishing, 1 = legitimate |
-| Class balance | ~44.3% phishing, ~55.7% legitimate |
+| Features | 30 ordinal attributes in {-1, 0, 1} |
+| Original labels | -1 phishing, 1 legitimate |
+| Phishing prevalence | 44.3% |
 
-Phishing URLs were collected from PhishTank; legitimate sites from Yahoo/Starting Point directories.
-
-### 1.5 Methodology in the Source
-
-The reference GitHub project:
-
-- Loads the UCI ARFF file
-- Performs an 80/20 train-test split (8,844 / 2,211 samples)
-- Trains Decision Tree, Random Forest, XGBoost, SVM, and a Stacking ensemble
-- Reports **XGBoost accuracy ≈ 97.4%** as best performance
+### Source methodology
+- 80/20 train-test split, `random_state=12`, **not stratified**
+- Models: Decision Tree, Random Forest, XGBoost, SVM, Stacking
+- Best result: XGBoost ~97.4% accuracy
 
 ---
 
 ## 2. Critical Evaluation
 
-### 2.1 Main Claims
+### 2.1 Claims vs. evidence
 
-| Claim | Evidence in source | Our assessment |
-|-------|-------------------|----------------|
-| XGBoost achieves ~97% accuracy | Reported test accuracy | **Partially supported** — we reached 96.7% with Gradient Boosting under similar conditions |
-| ML can effectively detect phishing from URL features | High metrics on UCI data | **Conditionally true** — strong on this benchmark, uncertain on live web |
-| Multiple models compared | DT, RF, XGB, SVM, stacking | **Supported** — we also compared ≥2 models |
+| Claim | Verdict |
+|-------|---------|
+| ~97% XGBoost accuracy | **Confirmed** — we obtained 97.38% with the documented protocol |
+| High precision/recall in README | **Misleading for phishing** — positive class is legitimate (label 1) |
+| Strong ROC-AUC in source | **Flawed** — computed on hard class labels, not probabilities |
+| Ready for production | **Not supported** — old data, duplicate leakage, unrealistic prevalence |
 
-### 2.2 Is the Evaluation Methodology Appropriate?
+### 2.2 Source positive-class interpretation
 
-**Strengths:**
-- Public dataset and reproducible features
-- Multiple algorithms compared
-- Binary classification matches the operational problem
+The source keeps `Result` as {-1, 1} and calls `precision_score(y_test, y_pred)` without `pos_label`. Scikit-learn defaults to positive class **1 = legitimate**. Therefore:
 
-**Weaknesses:**
+- Reported **recall** ≈ ability to identify **legitimate** sites
+- **Phishing recall** must be computed with `pos_label=-1` or after remapping phishing → 1
 
-1. **Single hold-out split** without cross-validation in the reference README — variance from split luck is unquantified. We added 5-fold CV.
-2. **Duplicate rows:** 5,270 rows (47.7%) share identical feature vectors. If duplicates span train and test, metrics are **optimistically biased**.
-3. **No external test set** from a different time period or phishing feed.
-4. **Feature staleness:** Attributes like PageRank and Google Index reflect 2010-era web ecology.
-5. **Class prevalence:** ~44% phishing is unrealistically high for production URL streams where phishing is rare — accuracy can mislead (as emphasized in course materials).
+Our reproduction with corrected phishing-positive metrics: **precision 0.977, recall 0.965, F1 0.971**.
 
-### 2.3 Limitations
+### 2.3 Source ROC-AUC flaw
 
-- Features require fetching and parsing each webpage — latency and adversarial evasion are not discussed.
-- Attackers can craft pages that satisfy benign heuristics (adversarial ML).
-- The tutorial does not document random seeds, preprocessing, or class weights.
+The source uses `roc_auc_score(y_test, y_pred)` where `y_pred` are discrete classes. ROC-AUC requires continuous scores (e.g., `predict_proba`). On hard labels we reproduced **0.973**; with proper phishing probabilities: **0.997**.
 
-### 2.4 Are Conclusions Justified?
+### 2.4 Duplicate and label-noise analysis
 
-The claim that ML models achieve **high accuracy on UCI phishing data** is justified. The implicit claim that this **directly translates to production-grade phishing defense** is **not** adequately supported.
+| Metric | Count |
+|--------|------:|
+| Total rows | 11,055 |
+| Duplicate occurrences (`duplicated()`) | 5,270 |
+| Rows in repeated feature groups | 7,884 |
+| Unique feature patterns | 5,785 |
+| Repeated patterns | 2,614 |
+| Conflicting patterns (mixed labels) | 64 |
+| Rows in conflicting patterns | 357 |
+
+The earlier statement “47.7% duplicated” counted only **repeat occurrences**, not all rows in repeated groups. Conflicting labels imply a **Bayes error floor** — no classifier can be perfect on ambiguous patterns.
+
+### 2.5 Experimental duplicate-leakage test
+
+| Split strategy | XGBoost accuracy | XGBoost F1 |
+|----------------|----------------:|-----------:|
+| Source random (leakage possible) | 0.972 | 0.968 |
+| Stratified random | 0.972 | 0.968 |
+| Deduplicated + stratified | 0.961 | 0.962 |
+| **Group-aware** | **0.958** | **0.949** |
+
+Group-aware evaluation shows a **~2 pp F1 drop**, confirming optimistic bias from duplicate leakage.
 
 ---
 
 ## 3. Feature Engineering Analysis
 
-### 3.1 Was Feature Engineering Performed?
+### Transformations applied
 
-The original dataset ships with **pre-extracted features**; the reference project applies minimal preprocessing (train-test split). No additional feature creation is documented.
+| Step | Models | Rationale |
+|------|--------|-----------|
+| Ordinal {-1,0,1} kept | All | Matches original paper encoding |
+| StandardScaler | Logistic Regression only | Linear model scale sensitivity |
+| No scaling | Tree models | Splits are scale-invariant |
+| One-hot (ablation) | Logistic Regression | Tests linearity assumption |
 
-### 3.2 Features Used
+### Ablation results (logistic regression, stratified split)
 
-All 30 UCI attributes: `having_IP_Address`, `URL_Length`, `SSLfinal_State`, `URL_of_Anchor`, `web_traffic`, etc. Each encodes expert rules as {-1: phishy, 0: suspicious, 1: legitimate}.
+| Encoding | F1 | ROC-AUC |
+|----------|---:|--------:|
+| Ordinal + scaled | 0.922 | 0.979 |
+| One-hot + scaled | **0.932** | **0.988** |
 
-### 3.3 Transformations Applied in Our Study
+One-hot encoding outperforms raw ordinal coding, suggesting the {-1,0,1} distances are not equally meaningful for linear models.
 
-| Transformation | Why | Effect |
-|----------------|-----|--------|
-| Target remapping | sklearn expects {0,1} | Enables standard metrics |
-| StandardScaler | Linear models need comparable scales | Improved logistic regression stability |
-| `class_weight='balanced'` | Mild prevalence asymmetry | Slight recall improvement |
-| Most-frequent imputer | Defensive (0 missing found) | No effect |
+| Scaling | F1 |
+|---------|---:|
+| Unscaled | 0.922 |
+| Scaled | 0.922 |
 
-**Not applied (and why):**
-- Log / Box-Cox — features are discrete ordinals, not continuous skewed counts
-- One-hot encoding — trees handle ordinal codes; 30 low-cardinality columns
-- PCA — interpretability matters for security analysts
+On this dataset, scaling did not change hold-out predictions for logistic regression (coefficients absorb scale), but scaling remains best practice for regularized linear models.
 
-### 3.4 Redundancy
-
-High Spearman correlations detected:
-
-| Pair | Spearman ρ |
-|------|------------|
-| Favicon ↔ popUpWidnow | 0.940 |
-| Shortining_Service ↔ double_slash_redirecting | 0.843 |
-| Favicon ↔ port | 0.804 |
-
-**Detection:** correlation matrix / VIF / mutual information.  
-**Remediation:** drop one feature per cluster, use regularized models, or group into meta-features.
-
-### 3.5 Meaningfulness (Math + Cyber)
-
-Features encode **security hypotheses** (e.g., SSL misconfiguration correlates with phishing). Spearman correlation with target confirms `SSLfinal_State` (ρ ≈ -0.74) and `URL_of_Anchor` (ρ ≈ -0.70) as dominant signals — aligned with phishing tradecraft.
-
-### 3.6 Additional Features That Could Help
-
-- URL lexical entropy and homoglyph detection
-- Certificate transparency log age
-- WHOIS registration velocity
-- Time-based features (hour-of-day registration, campaign bursts)
-- Reputation scores from threat intelligence feeds
+### Redundancy
+Strong Spearman pairs: Favicon ↔ popUpWidnow (0.94), Shortining_Service ↔ double_slash_redirecting (0.84). Remediation: drop one feature per cluster or use grouped feature selection.
 
 ---
 
 ## 4. Reproducibility Analysis
 
-| Criterion | Status |
-|-----------|--------|
-| Code executes | ✅ Yes — notebook + `run_analysis.py` |
-| Dependencies documented | ✅ `requirements.txt` |
-| Data available | ✅ UCI public download |
-| Hidden preprocessing | ⚠️ Reference repo lacks detailed preprocessing docs |
-| Random seed fixed | ✅ `random_state=42` in our reproduction |
-| Overall reproducibility | **Moderate** — dataset loads cleanly; exact 97.4% not replicated without matching XGBoost hyperparameters and split indices |
-
-The reference project's `app.py` deployment path is separate from training; training scripts are not as modular as the README suggests.
+| Item | Status |
+|------|--------|
+| Dataset public | Yes |
+| Split parameters documented in source | Yes (`random_state=12`, 80/20) |
+| XGBoost hyperparameters in source | Yes (`learning_rate=0.4`, `max_depth=7`) |
+| Exact accuracy reproduced | **Yes — 97.38%** |
+| Seeds inconsistent across all source models | Some models omit `random_state` |
+| Notebook executed with outputs | Yes (submitted version) |
+| Pinned dependencies | Yes (`requirements.txt`) |
+| PDF report | Yes (`report/project_report.pdf`) |
 
 ---
 
 ## 5. Experimental Results
 
-### 5.1 Setup
+### 5.1 Models (corrected evaluation, group-aware split)
 
-- **Split:** 80/20 stratified (8,844 train / 2,211 test)
-- **CV:** 5-fold stratified on training set
-- **Models:** Logistic Regression, Decision Tree (depth 8), Random Forest (200 trees), Gradient Boosting (200 estimators)
-- **Positive class:** phishing (1)
+| Model | Accuracy | Precision | Recall | F1 | MCC | ROC-AUC | PR-AUC |
+|-------|----------|-----------|--------|-----|-----|---------|--------|
+| XGBoost | 0.958 | 0.954 | 0.943 | 0.949 | 0.913 | 0.993 | 0.991 |
+| Random Forest | 0.946 | 0.934 | 0.936 | 0.935 | 0.889 | 0.991 | 0.987 |
+| Gradient Boosting | 0.943 | 0.928 | 0.933 | 0.931 | 0.882 | 0.992 | 0.989 |
+| Logistic Regression | 0.927 | 0.910 | 0.914 | 0.912 | 0.850 | 0.976 | 0.971 |
 
-### 5.2 Hold-Out Test Metrics
+Cross-validation uses **StratifiedGroupKFold** on feature-pattern groups.
 
-| Model | Accuracy | Precision | Recall | F1 | F2 | MCC | ROC-AUC |
-|-------|----------|-----------|--------|-----|-----|-----|---------|
-| Gradient Boosting | 0.967 | 0.967 | 0.959 | 0.963 | 0.961 | 0.934 | 0.995 |
-| Random Forest | 0.965 | 0.966 | 0.954 | 0.960 | 0.956 | 0.928 | 0.995 |
-| Decision Tree | 0.941 | 0.917 | 0.954 | 0.935 | 0.946 | 0.882 | 0.985 |
-| Logistic Regression | 0.932 | 0.930 | 0.915 | 0.922 | 0.918 | 0.861 | 0.979 |
+### 5.2 Metric definitions
 
-### 5.3 Modifications vs. Source
+**Confusion matrix** (phishing = positive):
 
-- Added cross-validation and MCC/F2 metrics
-- Used `class_weight='balanced'` for linear/tree models
-- Used sklearn Gradient Boosting instead of XGBoost (same algorithm family)
-- Documented duplicate rows and redundancy analysis
+| | Predicted phishing | Predicted legitimate |
+|--|:---:|:---:|
+| **Actual phishing** | TP | FN |
+| **Actual legitimate** | FP | TN |
 
-### 5.4 Evaluation Metrics (Cyber Context)
+- **Accuracy** = (TP + TN) / (TP + TN + FP + FN)
+- **Precision** = TP / (TP + FP) — trustworthiness of alerts
+- **Recall** = TP / (TP + FN) — fraction of attacks detected
+- **F1** = 2 · Precision · Recall / (Precision + Recall)
+- **F₂** = 5 · Precision · Recall / (4 · Precision + Recall) — weights recall higher
+- **MCC** = (TP·TN − FP·FN) / √((TP+FP)(TP+FN)(TN+FP)(TN+FN))
+- **ROC-AUC** — probability a random phishing row scores above a random legitimate row
+- **PR-AUC** — area under precision-recall curve; informative under low prevalence
 
-- **Accuracy** — overall correct predictions; misleading when phishing is rare in the wild.
-- **Precision** — when we block a URL, how often is it truly phishing? Low precision → user friction.
-- **Recall** — what fraction of phishing campaigns are caught? Low recall → successful attacks.
-- **F1** — harmonic balance; useful when both error types matter.
-- **F2** — weights recall 2×; appropriate when missing phishing is costlier than false alarms.
-- **MCC** — correlation between predictions and truth; robust under imbalance.
-- **ROC-AUC** — threshold-independent ranking; high AUC (0.995) suggests strong separability on this dataset.
+### 5.3 Prevalence-adjusted precision (XGBoost, group-aware)
 
-**Confusion matrix (Gradient Boosting, test set):** errors are symmetric (~40 FP and ~40 FN out of 2,211), indicating neither error type dominates at the default 0.5 threshold.
+| Assumed phishing prevalence | Adjusted precision |
+|----------------------------:|-------------------:|
+| 1% | 0.231 |
+| 5% | 0.610 |
+| 10% | 0.768 |
+| 44.3% (dataset) | 0.959 |
+
+At realistic prevalence (1–5%), most alerts would be false positives despite strong benchmark performance.
 
 ---
 
 ## 6. Error Analysis
 
-### 6.1 Failure Examples
+### Quantitative profile (Random Forest, group-aware)
 
-Misclassified samples often have many neutral (0) feature values — websites that are neither clearly benign nor obviously malicious by heuristic rules.
+| Outcome | Count | Mean neutral features (0 values) |
+|---------|------:|--------------------------------:|
+| Correct | 2,136 | 3.01 |
+| Incorrect | 122 | **3.60** |
 
-### 6.2 Patterns
+Misclassified samples contain significantly more neutral feature values (supported statistically in notebook), meaning ambiguous heuristic profiles drive errors.
 
-- **False negatives:** phishing pages that mimic legitimate SSL and anchor patterns
-- **False positives:** legitimate sites with unusual URL structures (URL shorteners, new domains)
-
-### 6.3 Cybersecurity Implications
-
-Static heuristics fail against **targeted phishing** and **cloaking** (different content for crawlers vs. victims). A 4% miss rate on 1M daily URLs ≈ 40,000 potential exposures.
-
-### 6.4 FP vs FN Trade-Off
-
-| Error | Impact |
-|-------|--------|
-| False Negative | User credential compromise, fraud |
-| False Positive | Business disruption, alert fatigue |
-
-For consumer banking, **recall is typically prioritized** (F2, cost-sensitive learning). The reference project optimizes accuracy without discussing this trade-off.
+### Cybersecurity implications
+- **False negatives** → credential theft, malware delivery
+- **False positives** → blocked transactions, SOC fatigue
+- Conflicting duplicate labels → irreducible error without better ground truth
 
 ---
 
 ## 7. Conclusions
 
-### 7.1 Key Findings
+1. The source’s **97.4% accuracy is reproducible** and mathematically valid on this split.
+2. The source’s **precision/recall and ROC-AUC reporting contain interpretation and methodology errors** that a critical evaluation must identify.
+3. **Duplicate feature patterns materially inflate** naive hold-out metrics; group-aware evaluation is essential.
+4. **Operational metrics** (PR-AUC, threshold curves, prevalence-adjusted precision) are necessary for cybersecurity conclusions.
 
-1. Phishing detection with UCI features achieves **>96% F1** with ensemble methods.
-2. The reference project's **97% accuracy claim is approximately correct** on this benchmark.
-3. **Data quality issues** (massive duplication) and **outdated features** undermine deployment claims.
-4. **SSL and anchor-based features** are the strongest predictors — consistent with security domain knowledge.
-
-### 7.2 Lessons Learned
-
-- Good data understanding (EDA, redundancy, prevalence) is as important as model choice — consistent with course summary materials.
-- Cybersecurity evaluation must emphasize **recall and cost-sensitive metrics**, not accuracy alone.
-- Reproducibility requires documenting seeds, splits, and preprocessing.
-
-### 7.3 Strengths of the Original Solution
-
-- Simple, interpretable features
-- Fast inference suitable for gateway filtering
-- Public dataset enables peer verification
-
-### 7.4 Weaknesses
-
-- No temporal validation or concept drift handling
-- Ignores duplicate records
-- No adversarial robustness analysis
-
-### 7.5 Future Improvements
-
-- Deduplicate and perform group-aware splits
-- Add modern URL features and threat intel
-- Calibrate thresholds for target recall (e.g., 99% recall at acceptable FP rate)
-- Monitor concept drift (COVID-19 and SolarWinds are reminders that baselines shift)
-
-### 7.6 Final Verdict
-
-**Do I recommend this approach for similar problems?**
-
-**As an educational baseline and first-line heuristic filter — yes.**  
-**As a standalone production defense — no**, without deduplication, fresh data, drift monitoring, and security-oriented metrics.
+**Final recommendation:** Adopt as a teaching baseline and fast heuristic filter — not as a standalone production defense without deduplication, drift monitoring, and recall-calibrated thresholds.
 
 ---
 
 ## 8. Summing It Up
 
-| Item | Summary |
-|------|---------|
-| Problem | Automated phishing website classification |
-| Source | TanayBhadula/phishing-website-detection + Abdelhamid et al. (2014) |
-| Dataset | UCI Phishing Websites — 11,055 samples, 30 features |
-| Methodology | Supervised ML with URL/HTML heuristic features |
-| Reproduction | 96.7% accuracy / 96.3% F1 (Gradient Boosting) |
-| Author's claims | ~97% accuracy — **mostly supported** on this data |
-| Key insight | Benchmark performance ≠ real-world security guarantee |
-| Recommendation | Use with deduplication, recall-focused metrics, and continuous retraining |
-
----
-
-*Report generated as part of the University of Haifa Data Science in Cyber final project. Export this file to PDF for submission alongside `notebooks/analysis.ipynb`.*
+| Item | Answer |
+|------|--------|
+| Problem | Phishing website detection |
+| Source | TanayBhadula GitHub + Abdelhamid et al. (2014) |
+| Reproduction | 97.38% source accuracy confirmed |
+| Corrected best F1 | 0.949 (XGBoost, group-aware) |
+| Author claims supported? | Accuracy yes; security-ready deployment no |
+| Key insight | Benchmark metrics overstate real-world phishing detection value |

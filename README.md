@@ -42,19 +42,13 @@ pip install -r requirements.txt
 
 ## Execution
 
-**Option A — Notebook (recommended for submission):**
-
 ```bash
+pip install -r requirements.txt
+python3 run_analysis.py
 jupyter notebook notebooks/analysis.ipynb
 ```
 
-**Option B — Script:**
-
-```bash
-python3 run_analysis.py
-```
-
-Outputs are written to `results/`.
+The submitted PDF report is at `report/project_report.pdf`.
 
 ## Dataset
 

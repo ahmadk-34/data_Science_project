@@ -8,15 +8,20 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 from scipy.stats import kendalltau, spearmanr
-from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
 from sklearn.feature_selection import mutual_info_classif
-from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import StratifiedKFold, cross_validate
-from sklearn.pipeline import Pipeline
-from sklearn.tree import DecisionTreeClassifier
-from src.evaluation import classification_metrics, confusion_breakdown, metrics_to_frame
+
+from src.duplicates import conflicting_patterns_table, duplicate_summary
+from src.evaluation import error_profile
+from src.experiments import (
+    encoding_ablation,
+    operational_analysis,
+    reproduce_source_xgboost,
+    run_split_comparison,
+    scaling_ablation,
+)
 from src.load_data import FEATURE_NAMES, load_phishing_arff
-from src.preprocessing import build_preprocessor, train_test_split_data
+from src.preprocessing import train_test_split_data
+from src.splits import group_aware_split, stratified_split
 
 RANDOM_STATE = 42
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -43,14 +48,13 @@ def save_feature_distributions(frame: pd.DataFrame) -> None:
         sns.countplot(data=frame, x=feature, hue="is_phishing", ax=axes[idx])
         axes[idx].set_title(feature, fontsize=8)
         axes[idx].legend_.remove()
-    plt.suptitle("Feature value counts by class (-1=suspicious, 0=neutral, 1=benign coding)")
+    plt.suptitle("Feature value counts by class (-1=suspicious, 0=neutral, 1=benign)")
     plt.tight_layout()
     fig.savefig(RESULTS_DIR / "feature_distributions.png", dpi=120)
     plt.close(fig)
 
 
 def correlation_analysis(frame: pd.DataFrame) -> pd.DataFrame:
-    """Pearson, Spearman, Kendall vs target."""
     rows = []
     y = frame["is_phishing"]
     for feature in FEATURE_NAMES:
@@ -84,7 +88,6 @@ def correlation_analysis(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def redundancy_analysis(frame: pd.DataFrame) -> pd.DataFrame:
-    """Flag highly correlated feature pairs (|r| > 0.8)."""
     corr = frame[FEATURE_NAMES].corr(method="spearman")
     pairs = []
     cols = corr.columns
@@ -105,92 +108,88 @@ def redundancy_analysis(frame: pd.DataFrame) -> pd.DataFrame:
     return pair_df
 
 
+def column_profile(frame: pd.DataFrame) -> pd.DataFrame:
+    rows = []
+    for feature in FEATURE_NAMES:
+        values = frame[feature]
+        rows.append(
+            {
+                "feature": feature,
+                "n_unique": values.nunique(),
+                "mode": values.mode().iloc[0],
+                "mode_coverage": (values == values.mode().iloc[0]).mean(),
+            }
+        )
+    profile = pd.DataFrame(rows)
+    profile.to_csv(RESULTS_DIR / "column_profile.csv", index=False)
+    return profile
+
+
 def mutual_information(frame: pd.DataFrame) -> pd.DataFrame:
     mi = mutual_info_classif(
         frame[FEATURE_NAMES],
         frame["is_phishing"],
         random_state=RANDOM_STATE,
     )
-    mi_df = (
-        pd.DataFrame({"feature": FEATURE_NAMES, "mutual_info": mi})
-        .sort_values("mutual_info", ascending=False)
+    mi_df = pd.DataFrame({"feature": FEATURE_NAMES, "mutual_info": mi}).sort_values(
+        "mutual_info", ascending=False
     )
     mi_df.to_csv(RESULTS_DIR / "mutual_information.csv", index=False)
     return mi_df
 
 
-def train_models(x_train, x_test, y_train, y_test) -> pd.DataFrame:
-    preprocessor = build_preprocessor()
-    models = {
-        "Logistic Regression": LogisticRegression(
-            max_iter=1000, class_weight="balanced", random_state=RANDOM_STATE
-        ),
-        "Decision Tree": DecisionTreeClassifier(
-            max_depth=8, class_weight="balanced", random_state=RANDOM_STATE
-        ),
-        "Random Forest": RandomForestClassifier(
-            n_estimators=200,
-            max_depth=12,
-            class_weight="balanced_subsample",
-            random_state=RANDOM_STATE,
-            n_jobs=-1,
-        ),
-        "Gradient Boosting": GradientBoostingClassifier(
-            n_estimators=200,
-            max_depth=4,
-            learning_rate=0.1,
-            random_state=RANDOM_STATE,
-        ),
-    }
+def save_error_analysis(frame: pd.DataFrame) -> None:
+    from sklearn.ensemble import RandomForestClassifier
+    from sklearn.pipeline import Pipeline
 
-    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
-    scoring = ["accuracy", "precision", "recall", "f1", "roc_auc"]
+    from src.preprocessing import preprocessor_for_model
 
-    holdout: dict[str, dict[str, float]] = {}
-    cv_rows = []
+    x_train, x_test, y_train, y_test = group_aware_split(frame)
+    pipe = Pipeline(
+        [
+            ("prep", preprocessor_for_model("Random Forest")),
+            (
+                "model",
+                RandomForestClassifier(
+                    n_estimators=200,
+                    max_depth=12,
+                    class_weight="balanced_subsample",
+                    random_state=RANDOM_STATE,
+                    n_jobs=-1,
+                ),
+            ),
+        ]
+    )
+    pipe.fit(x_train, y_train)
+    y_pred = pipe.predict(x_test)
+    y_proba = pipe.predict_proba(x_test)[:, 1]
 
-    for name, estimator in models.items():
-        pipe = Pipeline([("prep", preprocessor), ("model", estimator)])
-        cv_scores = cross_validate(pipe, x_train, y_train, cv=cv, scoring=scoring, n_jobs=-1)
-        for metric in scoring:
-            cv_rows.append(
-                {
-                    "model": name,
-                    "metric": metric,
-                    "cv_mean": cv_scores[f"test_{metric}"].mean(),
-                    "cv_std": cv_scores[f"test_{metric}"].std(),
-                }
-            )
+    profile = error_profile(x_test, y_test.values, y_pred, y_proba)
+    profile.to_csv(RESULTS_DIR / "error_profile.csv", index=False)
 
-        pipe.fit(x_train, y_train)
-        y_pred = pipe.predict(x_test)
-        y_proba = pipe.predict_proba(x_test)[:, 1]
-        holdout[name] = classification_metrics(y_test, y_pred, y_proba)
-
-        breakdown = confusion_breakdown(y_test, y_pred)
-        breakdown["model"] = name
-        pd.DataFrame([breakdown]).to_csv(
-            RESULTS_DIR / f"confusion_{name.replace(' ', '_').lower()}.csv",
-            index=False,
-        )
-
-    metrics_df = metrics_to_frame(holdout)
-    metrics_df.to_csv(RESULTS_DIR / "holdout_metrics.csv")
-    pd.DataFrame(cv_rows).to_csv(RESULTS_DIR / "cv_metrics.csv", index=False)
-    return metrics_df
+    analysis = x_test.copy()
+    analysis["true_label"] = y_test.values
+    analysis["pred_label"] = y_pred
+    analysis["neutral_count"] = (analysis[FEATURE_NAMES] == 0).sum(axis=1)
+    fp = analysis[(analysis["true_label"] == 0) & (analysis["pred_label"] == 1)].copy()
+    fn = analysis[(analysis["true_label"] == 1) & (analysis["pred_label"] == 0)].copy()
+    fp["error_type"] = "false_positive"
+    fn["error_type"] = "false_negative"
+    pd.concat([fp, fn]).head(20).to_csv(RESULTS_DIR / "error_examples.csv", index=False)
 
 
 def main() -> None:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     frame = load_phishing_arff(DATA_PATH)
-    frame.to_csv(RESULTS_DIR / "dataset_overview.csv", index=False)
+
+    dup = duplicate_summary(frame)
+    pd.Series(dup).to_csv(RESULTS_DIR / "duplicate_summary.csv")
+    conflicting_patterns_table(frame).to_csv(RESULTS_DIR / "conflicting_patterns.csv")
 
     summary = {
-        "rows": len(frame),
-        "columns": len(frame.columns),
+        **dup,
         "phishing_rate": frame["is_phishing"].mean(),
         "missing_values": int(frame[FEATURE_NAMES].isna().sum().sum()),
-        "duplicate_rows": int(frame.duplicated(subset=FEATURE_NAMES).sum()),
     }
     pd.Series(summary).to_csv(RESULTS_DIR / "data_summary.csv")
 
@@ -198,11 +197,31 @@ def main() -> None:
     save_feature_distributions(frame)
     correlation_analysis(frame)
     redundancy_analysis(frame)
+    column_profile(frame)
     mutual_information(frame)
 
-    x_train, x_test, y_train, y_test = train_test_split_data(frame, random_state=RANDOM_STATE)
-    metrics_df = train_models(x_train, x_test, y_train, y_test)
-    print(metrics_df.round(4))
+    source_metrics = reproduce_source_xgboost(frame)
+    pd.Series(source_metrics).to_csv(RESULTS_DIR / "source_reproduction.csv")
+    print("Source reproduction:", source_metrics)
+
+    holdout_all, cv_all = run_split_comparison(frame)
+    holdout_all.to_csv(RESULTS_DIR / "split_comparison_holdout.csv")
+    cv_all.to_csv(RESULTS_DIR / "split_comparison_cv.csv")
+
+    encoding_ablation(frame).to_csv(RESULTS_DIR / "encoding_ablation.csv")
+    scaling_ablation(frame).to_csv(RESULTS_DIR / "scaling_ablation.csv")
+
+    thresholds, prevalence = operational_analysis(frame)
+    thresholds.to_csv(RESULTS_DIR / "threshold_analysis.csv", index=False)
+    prevalence.to_csv(RESULTS_DIR / "prevalence_precision.csv", index=False)
+
+    save_error_analysis(frame)
+
+    best = holdout_all.reset_index().query("split == 'group_aware'").sort_values(
+        "f1", ascending=False
+    )
+    print("\nGroup-aware holdout (top models):")
+    print(best.head(5).to_string(index=False))
     print(f"\nArtifacts saved to {RESULTS_DIR}")
 
 

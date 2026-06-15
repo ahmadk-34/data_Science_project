@@ -7,7 +7,7 @@ from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from .load_data import FEATURE_NAMES
 
@@ -19,18 +19,36 @@ def split_features_target(frame: pd.DataFrame) -> Tuple[pd.DataFrame, pd.Series]
     return x, y
 
 
-def build_preprocessor() -> ColumnTransformer:
-    """Scale ordinal {-1,0,1} features; values already numeric."""
-    numeric = Pipeline(
-        steps=[
-            ("imputer", SimpleImputer(strategy="most_frequent")),
-            ("scaler", StandardScaler()),
-        ]
-    )
+def build_preprocessor(scale: bool = True, one_hot: bool = False) -> ColumnTransformer:
+    """Build preprocessing for ordinal or one-hot encoded features."""
+    if one_hot:
+        encoder = Pipeline(
+            steps=[
+                ("imputer", SimpleImputer(strategy="most_frequent")),
+                (
+                    "onehot",
+                    OneHotEncoder(handle_unknown="ignore", sparse_output=False),
+                ),
+            ]
+        )
+    else:
+        steps = [("imputer", SimpleImputer(strategy="most_frequent"))]
+        if scale:
+            steps.append(("scaler", StandardScaler()))
+        encoder = Pipeline(steps=steps)
+
     return ColumnTransformer(
-        transformers=[("num", numeric, FEATURE_NAMES)],
+        transformers=[("features", encoder, FEATURE_NAMES)],
         remainder="drop",
     )
+
+
+def preprocessor_for_model(model_name: str, encoding: str = "ordinal") -> ColumnTransformer:
+    """Model-specific preprocessing: scale only when needed."""
+    one_hot = encoding == "onehot"
+    if model_name == "Logistic Regression":
+        return build_preprocessor(scale=True, one_hot=one_hot)
+    return build_preprocessor(scale=False, one_hot=one_hot)
 
 
 def train_test_split_data(
