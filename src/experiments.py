@@ -319,7 +319,7 @@ def scaling_ablation(frame: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows).set_index("scaled")
 
 
-def operational_analysis(frame: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame, Dict]:
+def operational_analysis(frame: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, Dict]:
     """
     Train/val/test with threshold chosen on validation only.
     Test threshold sweep is descriptive; frozen threshold comes from validation.
@@ -378,4 +378,37 @@ def operational_analysis(frame: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFram
         "test_f1_ci_high": f1_hi,
         "assumption": "TPR and FPR fixed when prevalence changes (Bayes projection)",
     }
-    return test_sweep, pd.DataFrame(prevalence_rows), meta
+    return val_sweep, test_sweep, pd.DataFrame(prevalence_rows), meta
+
+
+def summarize_repeated_f1(frame: pd.DataFrame) -> pd.DataFrame:
+    """Aggregate repeated hold-out F1 for random vs group-aware splits."""
+    repeated = repeated_group_aware_evaluation(frame)
+    rows = []
+    for method, label in (
+        ("source_random_holdout", "source_random"),
+        ("group_holdout", "group_aware"),
+    ):
+        subset = repeated[repeated["method"] == method]["f1"]
+        rows.append(
+            {
+                "split_type": label,
+                "f1_mean": subset.mean(),
+                "f1_std": subset.std(),
+                "f1_min": subset.min(),
+                "f1_max": subset.max(),
+                "n_repeats": len(subset),
+            }
+        )
+    cv_row = repeated[repeated["method"] == "stratified_group_cv"].iloc[0]
+    rows.append(
+        {
+            "split_type": "stratified_group_cv",
+            "f1_mean": cv_row["f1"],
+            "f1_std": cv_row.get("f1_std", float("nan")),
+            "f1_min": float("nan"),
+            "f1_max": float("nan"),
+            "n_repeats": 5,
+        }
+    )
+    return pd.DataFrame(rows)

@@ -24,6 +24,7 @@ from src.experiments import (
     repeated_group_aware_evaluation,
     run_split_comparison,
     scaling_ablation,
+    summarize_repeated_f1,
 )
 from src.load_data import FEATURE_NAMES, load_phishing_arff
 from src.preprocessing import train_test_split_data
@@ -230,10 +231,12 @@ def main() -> None:
         RESULTS_DIR / "conflict_resolution_comparison.csv"
     )
 
-    thresholds, prevalence, op_meta = operational_analysis(frame)
-    thresholds.to_csv(RESULTS_DIR / "threshold_analysis_test_descriptive.csv", index=False)
+    val_sweep, test_sweep, prevalence, op_meta = operational_analysis(frame)
+    val_sweep.to_csv(RESULTS_DIR / "threshold_analysis_validation.csv", index=False)
+    test_sweep.to_csv(RESULTS_DIR / "threshold_analysis_test_descriptive.csv", index=False)
     prevalence.to_csv(RESULTS_DIR / "prevalence_precision.csv", index=False)
     pd.Series(op_meta).to_csv(RESULTS_DIR / "operational_threshold_meta.csv")
+    summarize_repeated_f1(frame).to_csv(RESULTS_DIR / "repeated_f1_summary.csv", index=False)
 
     save_error_analysis(frame)
 
